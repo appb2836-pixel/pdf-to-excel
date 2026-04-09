@@ -1,0 +1,57 @@
+import streamlit as st
+import requests
+import pandas as pd
+import io
+
+# --- WEBSITE SETTINGS ---
+st.set_page_config(page_title="My PDF to Excel Tool", layout="centered")
+st.title("?? Scanned PDF to Excel")
+st.info("This tool uses your OCR.space API key to convert documents.")
+
+# Your specific API Key
+API_KEY = "K81500910688957" 
+
+uploaded_file = st.file_uploader("Upload a scanned PDF or Image", type=["pdf", "png", "jpg", "jpeg"])
+
+if uploaded_file is not None:
+    if st.button("?? Convert Now"):
+        with st.spinner("Processing... please wait."):
+            
+            # Sending file to the AI engine
+            payload = {
+                'apikey': API_KEY,
+                'isTable': True,
+                'OCREngine': 2 
+            }
+            
+            file_data = uploaded_file.getvalue()
+            response = requests.post(
+                'https://api.ocr.space/parse/image',
+                files={uploaded_file.name: file_data},
+                data=payload
+            )
+            
+            result = response.json()
+
+            if result.get("OCRExitCode") == 1:
+                # Get the text and turn it into a table format
+                parsed_text = result["ParsedResults"][0]["ParsedText"]
+                lines = [line.split('\t') for line in parsed_text.split('\r\n')]
+                df = pd.DataFrame(lines)
+
+                st.success("Conversion Successful!")
+                st.dataframe(df) # Shows the data on screen
+
+                # Create the Excel download link
+                output = io.BytesIO()
+                with pd.ExcelWriter(output, engine='openpyxl') as writer:
+                    df.to_excel(writer, index=False, header=False)
+                
+                st.download_button(
+                    label="?? Download Excel File",
+                    data=output.getvalue(),
+                    file_name="converted_data.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
+            else:
+                st.error("Error: The AI couldn't read the file. Ensure it's a clear scan.")
